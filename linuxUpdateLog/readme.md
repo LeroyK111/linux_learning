@@ -246,3 +246,89 @@ AMD 的 无缝启动功能已经扩展到支持 Display Core Next 3.0 及以后�
 ### 6.10
 
 - 新的[Panthor 图形直接渲染管理器 (DRM) 驱动程序](https://link.juejin.cn/?target=https%3A%2F%2Fwww.collabora.com%2Fnews-and-blog%2Fnews-and-events%2Frelease-the-panthor.html "https://www.collabora.com/news-and-blog/news-and-events/release-the-panthor.html")。这段延迟的代码应该在 6.9 Linux 内核中发布，它支持更新的 Arm Mali 图形处理器。这一发展对于围绕[基于 Arm 的架构](https://link.juejin.cn/?target=https%3A%2F%2Fthenewstack.io%2Farm-eyes-ai-with-its-latest-neoverse-cores-and-subsystems%2F "https://thenewstack.io/arm-eyes-ai-with-its-latest-neoverse-cores-and-subsystems/")构建的下一代设备来说尤其重要。它将提高它们的图形性能和兼容性。
+
+
+### 6.11 — 随机数、原子写与进程观测
+
+- `getrandom()` 新增 vDSO 实现，在满足条件时可在用户态获取随机数据，减少进入内核执行系统调用的开销。[[kernelnewbies](https://kernelnewbies.org/Linux_6.11)]
+- 块层加入原子写支持：符合约束的写入要么完整写入，要么不写入，避免断电时只写入一部分。这是块层能力，不代表所有设备、文件系统和普通写入都自动获得原子性。[[kernelnewbies](https://kernelnewbies.org/Linux_6.11)]
+- `/proc/<pid>/maps` 新增二进制查询接口，工具可以通过 ioctl 查询虚拟内存区域，不必逐行解析文本。此外，`iommufd` 可以把设备 I/O 页故障交给用户态处理。[[kernelnewbies](https://kernelnewbies.org/Linux_6.11)]
+
+### 6.12 — 实时内核与可编程 CPU 调度
+
+- `PREEMPT_RT` 完成关键的主线合并，支持的架构可直接从上游内核配置实时抢占。对于机器人控制和工业设备，这是降低最坏调度延迟的基础，不等于应用自动满足实时期限。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- 引入 `sched_ext`，允许用 BPF 实现 CPU 调度策略，而不必为每种策略维护一套内核补丁。它解决的是线程怎么分配到 CPU，不是应用层任务怎么分配到节点。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- `io_uring` 操作支持绝对超时，可以按同一个截止时间约束多个操作，不必为每一步重新计算相对超时。6.12 后来成为长期维护分支。[[kernel](https://www.kernel.org/)][[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.13 — 缓存控制与调度延迟
+
+- 引入 `RWF_DONTCACHE`，让应用在支持的文件系统上使用缓冲 I/O，同时提示内核在操作后尽量回收这次 I/O 带入的页缓存。它适合一次性扫描大文件，与绕过页缓存的 `O_DIRECT` 不同。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- 引入 `PREEMPT_LAZY` 抢占模型，在适当情况下延后普通任务之间的抢占，以减少不必要的上下文切换，同时保留更紧急任务的抢占能力。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- `sched_ext` 和 BPF 基础设施继续完善，包括让线程与 BPF 调度器共享数据的机制。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.14 — NTSYNC 与 AMD NPU
+
+- `ntsync` 提供 Windows NT 同步对象所需的内核语义，让 Wine、Proton 等兼容层可以更直接地实现相关操作。收益取决于应用的同步模式，不是所有程序都会等比例提速。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)][[zh.wikipedia](https://zh.wikipedia.org/wiki/Linux%E5%86%85%E6%A0%B8%E7%89%88%E6%9C%AC%E5%8E%86%E5%8F%B2)]
+- 合入 AMD `amdxdna` 加速驱动，为受支持的 Ryzen AI 平台提供上游 NPU 驱动基础；能否运行模型还取决于具体芯片、固件和用户态运行时。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.15 — `io_uring` 零拷贝接收
+
+- `io_uring` 引入初步的网络零拷贝接收（ZCRX）：在支持的网卡和配置下，应用可直接读取接收缓冲区的数据，减少把网络负载复制到用户缓冲区的开销。它不是升级内核后所有 socket 自动启用的优化。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- `io_uring` 增加读取 `epoll` 事件的能力，便于已有 `epoll` 事件循环与 `io_uring` 共存。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- BPF 新增网络数据路径上的时间戳回调，可在不同处理阶段记录时间，帮助拆分端到端的网络延迟。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.16 — BPF 网络排队策略与异步建管道
+
+- Linux 流量控制子系统允许用 BPF 实现排队规则（qdisc），把可编程能力从分类、过滤延伸到队列本身的调度行为。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- `io_uring` 支持创建管道，为希望统一通过提交队列组织 I/O 操作的运行时增加了一个原语。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.17 — Btrfs 大 folio 与 BPF 字符串操作
+
+- Btrfs 开始实验性支持大 folio。folio 是内核管理的一组连续内存页，用更大的单位管理文件页缓存，可减少逐页处理开销；这一功能直到 7.2 才默认开启。[[kernelnewbies](https://kernelnewbies.org/Linux_7.2)]
+- BPF 新增一组标准字符串操作，方便追踪和观测程序在内核侧处理字符串数据。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+
+### 6.18 — 新的长期维护分支
+
+- BPF 增加程序签名支持，为需要校验程序来源的部署提供基础设施。这不代表升级后系统会自动拒绝所有未签名 BPF 程序。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)]
+- 6.18 成为新的长期维护分支。截至本文更新，kernel.org 同时维护 6.18 和 6.12 两条分支，分别更新到 6.18.65 和 6.12.119。[[kernel](https://www.kernel.org/)]
+
+### 6.19 — 命名空间枚举、内核更新与存储
+
+- 新增 `listns()` 系统调用，为用户态枚举内核命名空间提供直接接口，对容器运行时和系统观测工具有用。[[zh.wikipedia](https://zh.wikipedia.org/wiki/Linux%E5%86%85%E6%A0%B8%E7%89%88%E6%9C%AC%E5%8E%86%E5%8F%B2)]
+- 引入 Live Update Orchestrator 基础设施，目标是在切换内核时协调部分状态的保存与恢复。它不同于只替换部分内核代码的 live patch，也不意味着任意服务器都能无感升级。[[zh.wikipedia](https://zh.wikipedia.org/wiki/Linux%E5%86%85%E6%A0%B8%E7%89%88%E6%9C%AC%E5%8E%86%E5%8F%B2)]
+- ext4 支持文件系统块大小大于内存页大小的配置；PCIe 增加链路加密支持。两项能力都需要结合实际平台与配置判断。[[zh.wikipedia](https://zh.wikipedia.org/wiki/Linux%E5%86%85%E6%A0%B8%E7%89%88%E6%9C%AC%E5%8E%86%E5%8F%B2)]
+
+
+### 7.0 — 文件 I/O 错误、容器挂载与 TCP 拥塞反馈
+
+- 增加文件 I/O 错误报告接口，XFS 增加健康监控功能。前者侧重把文件 I/O 错误暴露给用户态，后者侧重了解文件系统自身的健康状态。[[kernelnewbies](https://kernelnewbies.org/Linux_7.0)]
+- `open_tree()` 增加新标志，简化容器挂载树的准备过程；`rseq` 增加时间片扩展机制，帮助用户态在特定场景中完成短临界区。[[kernelnewbies](https://kernelnewbies.org/Linux_7.0)]
+- TCP 默认启用 AccECN，即更精确的显式拥塞通知反馈；`io_uring` 增强过滤能力，Btrfs 则获得实验性的 remap tree 支持。[[kernelnewbies](https://kernelnewbies.org/Linux_7.0)]
+
+### 7.1 — 新 NTFS 驱动与 32 位 ARM 实时支持
+
+- 合入新的 NTFS 读写驱动，开发期间称为 NTFSPLUS。与此同时，上游移除了 i486 支持；对需要维护旧工业主机的团队，这是比新增驱动更重要的兼容性变化。[[computingforgeeks](https://computingforgeeks.com/what-is-new-in-linux-kernel-7-1/)][[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+- 32 位 ARM 获得实时内核支持；支持 Intel FRED 的系统默认启用这种新的中断和异常交付机制。[[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+- Apple Silicon 获得用于读取电池信息的 Apple SMC 电源驱动；Intel QAT 增加 Zstd 支持，AMD Ryzen AI NPU 增加功耗报告。[[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+
+### 7.2 — 缓存感知 CPU 调度与更公平的 GPU 调度
+
+- CPU 调度器可以把共享数据的任务安排到同一个末级缓存（LLC）域，减少跨缓存域的数据搬运。DRM GPU 调度器则引入更公平的任务选择策略，改善重负载与交互任务并存时的调度。这是两个不同层面的变化。[[kernelnewbies](https://kernelnewbies.org/Linux_7.2)]
+- MGLRU 改善页面回收和脏页处理，交换子系统进一步减少静态元数据开销。Btrfs 默认启用大 folio，并减少直接 I/O 写入的不必要串行化。[[kernelnewbies](https://kernelnewbies.org/Linux_7.2)]
+- 新增 `USB4STREAM`，可通过 `/dev/tbstreamX` 在两台主机之间直接收发数据，不必走普通网络 socket；新增 `dm-inlinecrypt`，为支持内联加密的块设备提供 Device Mapper 目标。[[kernelnewbies](https://kernelnewbies.org/Linux_7.2)]
+- `sched_ext` 加入子调度器所需的基础设施，为以后按 cgroup 使用不同调度策略做准备；这一版不是完整功能交付。[[kernelnewbies](https://kernelnewbies.org/Linux_7.2)]
+
+### 7.3 — 文件写入并行化与内存压力下的延迟改善
+
+- ext4 改善并行写入，Btrfs 继续优化部分存储工作负载的吞吐。收益取决于文件系统、I/O 模式和并发度，不应把某项基准测试的提升当成普遍结果。[[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+- 改进 Intel Alder Lake、Lunar Lake 和 Panther Lake 的集群感知调度，更好地利用这些处理器的拓扑结构。[[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+- 修复高内存压力下 KSM（合并内容相同的内存页）可能引发的长时间停顿，并修复 zram、zswap 共用的 `zsmalloc` 压缩内存分配器中的性能退化。[[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
+- 7.3 于 2026 年 10 月 18 日正式发布，目前上游维护到 7.3.6。kernel.org 仍将它列为 `stable`，而不是 `longterm`。[[kernel](https://www.kernel.org/)][[endoflife](https://endoflife.date/linux)]
+
+## 7.4 预览 — 目前为 7.4-rc4
+
+- Android Binder IPC 驱动切换为仅保留 Rust 实现。这里值得记录的不是“增加 Rust 支持”，而是原来的 C 实现退出了这条上游驱动路径。[[tecadmin](https://tecadmin.net/linux-7-4-kernel-preview/?amp)]
+- ext4 新增可选的 `iomap` 缓冲 I/O 路径，使用通用的文件区间映射基础设施；这是新增可选路径，不是所有 ext4 文件系统默认切换。[[tecadmin](https://tecadmin.net/linux-7-4-kernel-preview/?amp)][[lwn](https://lwn.net/Articles/1102739/)]
+- BPF 验证器可以分析更多循环，DAMON 内存访问监控增加新的页面过滤条件。`rc4` 本身主要是对驱动、内存管理、文件系统和网络等子系统的修复。[[lwn](https://lwn.net/Articles/1102739/)][[lwn](https://lwn.net/Articles/1108899)]
+
+对你的项目，最值得单独追踪的是三条演进线：机器人控制看 6.12 的 `PREEMPT_RT` 和 7.1 的 32 位 ARM 实时支持；高吞吐服务看 6.15 起的 `io_uring` 零拷贝接收；推理节点看 7.2–7.3 的缓存拓扑调度和内存压力下的尾延迟。它们分别影响控制循环、数据搬运和资源争用，比单看版本号更能解释一次内核升级值不值得测。[[bootlin](https://bootlin.com/pub/conferences/2025/cdl/kernel-review.pdf)][[kernelnewbies](https://kernelnewbies.org/Linux_7.2)][[en.wikipedia](https://en.wikipedia.org/wiki/Linux_kernel_version_history)]
